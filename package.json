@@ -1,0 +1,13 @@
+{
+  "name": "prompt-workbench",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Static AI short-drama prompt workbench with MiniMax H3 shot prompts, multi-episode production tools, and an integrated reference library.",
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "check": "node scripts/check.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

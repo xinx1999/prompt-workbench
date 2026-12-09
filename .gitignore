@@ -1,0 +1,14 @@
+# 本地备份快照
+.backup/
+
+# 项目工作数据（记忆、临时产物）
+.workbuddy-ai/
+
+# 依赖与系统文件
+node_modules/
+.DS_Store
+Thumbs.db
+
+# 日志与临时文件
+*.log
+*.tmp

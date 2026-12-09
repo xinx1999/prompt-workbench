@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 短剧提示词工作台</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48cmVjdCB3aWR0aD0iMTAwIiBoZWlnaHQ9IjEwMCIgcng9IjIyIiBmaWxsPSIjMWIxYzFmIi8+PHRleHQgeD0iNTAiIHk9IjUwIiBmb250LXNpemU9IjYyIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBkb21pbmFudC1iYXNlbGluZT0iY2VudHJhbCI+8J+OrDwvdGV4dD48L3N2Zz4=">
+<link rel="stylesheet" href="css/style.css">
+
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-inner">
+    <div class="hero-main">
+      <div class="hero-kicker">MINIMAX H3 · SEEDANCE 2.0</div>
+      <h1>AI 短剧 <span>×</span> 提示词工作台</h1>
+      <p>角色、场景、分集、镜头，一页写完整部短剧，再导出逐镜 H3 提示词。</p>
+    </div>
+    <div class="hero-badge"><span class="dot-live"></span>纯本地 · 不上传</div>
+  </div>
+</header>
+
+<div class="toolbar">
+  <div class="toolbar-inner">
+    <div class="toolbar-menu">
+      <button class="btn" id="btnLibMenu" type="button" aria-expanded="false" aria-controls="libMenuPop"><i class="ic ic-book"></i>资料 <span class="caret">▾</span></button>
+      <div class="toolbar-menu-pop" id="libMenuPop" hidden>
+        <button class="btn" id="btnRef" type="button"><i class="ic ic-book"></i>速查表</button>
+        <button class="btn" id="btnOpenReference" type="button"><i class="ic ic-library"></i>参考库</button>
+        <button class="btn" id="btnOpenCases" type="button"><i class="ic ic-flask"></i>案例库</button>
+        <button class="btn" id="btnHelp" type="button"><i class="ic ic-clipboard"></i>帮助</button>
+      </div>
+    </div>
+    <button class="btn" id="btnStudio" type="button" aria-label="打开创作台"><i class="ic ic-sparkles"></i>创作台</button>
+    <div class="spacer"></div>
+    <button class="btn" id="btnAISettings" type="button" aria-label="配置 AI API"><i class="ic ic-gear"></i>AI 设置</button>
+    <button class="btn icon" id="btnExportJson" title="导出项目 JSON" aria-label="导出项目 JSON"><i class="ic ic-download"></i>JSON</button>
+    <button class="btn icon" id="btnImportJson" title="导入项目 JSON" aria-label="导入项目 JSON"><i class="ic ic-upload"></i>JSON</button>
+    <input type="file" id="importJson" accept="application/json,.json" class="sr-only">
+  </div>
+</div>
+
+<main class="workbench">
+  <div class="left-col">
+    <nav class="rail" id="rail" aria-label="创作步骤"></nav>
+
+    <div class="panel-card" id="projectLibCard">
+      <div class="panel-head">项目库</div>
+      <div class="out">
+        <div class="save-row">
+          <input id="newProjectName" placeholder="新建短剧项目名称">
+          <button id="btnNewProject">新建</button>
+        </div>
+        <div class="project-gallery" id="projectList"></div>
+      </div>
+    </div>
+  </div>
+  <div class="workspace">
+    <section class="ai-bar" id="aiCard" aria-label="AI 助手">
+      <div class="ai-bar-main">
+        <label class="sr-only" for="aiIdea">AI 想法</label>
+        <input id="aiIdea" type="text" spellcheck="false" autocomplete="off" placeholder="一句话描述：都市悬疑短剧，女主追踪失踪姐姐的线索，2 集">
+        <button class="btn primary" id="btnAIGenerate" type="button"><i class="ic ic-sparkles"></i>聊聊想法</button>
+      </div>
+    </section>
+
+    <div class="mode-row">
+      <nav class="segmented" id="tabs" role="tablist" aria-label="创作模式">
+      <button class="seg-btn active" type="button" data-mode="drama" role="tab" aria-selected="true">
+        <i class="ic ic-mask"></i><span>短剧</span><em class="tcount">多集</em>
+      </button>
+      <button class="seg-btn" type="button" data-mode="portrait" role="tab" aria-selected="false">
+        <i class="ic ic-user"></i><span>人物</span><em class="tcount">1514 条</em>
+      </button>
+      <button class="seg-btn" type="button" data-mode="video" role="tab" aria-selected="false">
+        <i class="ic ic-clapper"></i><span>视频</span><em class="tcount">结构表单</em>
+      </button>
+      </nav>
+    </div>
+
+    <div id="extras"></div>
+    <div id="blocks"></div>
+    <div id="dramaWrap" hidden></div>
+
+  </div>
+
+  <aside class="panel" id="sidePanel">
+    <div class="panel-card">
+      <div class="panel-head"><span id="liveTitle">短剧实时提示词</span> <span class="pill" id="modePill">短剧</span><span class="pill" id="countPill">0 集 · 0 镜</span></div>
+
+      <div class="out" id="mainOut">
+        <div class="out-head">
+          <div class="out-tabs" id="outTabs">
+            <button class="out-tab active" type="button" data-out-tab="episode">本集脚本</button>
+            <button class="out-tab" type="button" data-out-tab="shot">当前镜头</button>
+            <button class="out-tab" type="button" data-out-tab="h3">H3 标准</button>
+          </div>
+          <button class="mini" type="button" data-copy="current">复制</button>
+        </div>
+
+        <div class="out-pane" data-pane="episode">
+          <textarea class="out-edit mono" id="tags" rows="6" spellcheck="false" placeholder="还没有选择任何选项"></textarea>
+          <div class="meta" id="tagMeta">0 词</div>
+        </div>
+
+        <div class="out-pane" data-pane="shot" hidden>
+          <textarea class="out-edit" id="zh" rows="6" spellcheck="false" placeholder="选择几个选项试试"></textarea>
+        </div>
+
+        <div class="out-pane" data-pane="h3" hidden>
+          <div class="h3-modes">
+            <button class="mini h3-mode active" type="button" data-h3-mode="t2va" title="文生视频">文生</button>
+            <button class="mini h3-mode" type="button" data-h3-mode="i2va" title="图生视频">图生</button>
+            <button class="mini h3-mode" type="button" data-h3-mode="ref2va" title="角色 / 场景参考图">参考图</button>
+            <button class="mini" id="btnH3Polish" type="button" title="用 AI 改成纯英文标准版">AI 规范</button>
+            <label class="switch h3-cn"><input type="checkbox" id="h3Cn"> 中文对照</label>
+          </div>
+          <textarea class="out-edit mono" id="h3Text" rows="9" spellcheck="false" readonly placeholder="镜头填好后自动生成"></textarea>
+          <div class="meta" id="h3Meta">T2VA · 标准三段式</div>
+        </div>
+      </div>
+
+      <div class="panel-actions">
+        <button class="btn" id="btnExportTxt" aria-label="导出 TXT">导出 TXT</button>
+        <button class="btn" id="btnCopyDrama" aria-label="复制整部剧提示词">复制整部</button>
+        <button class="btn" id="btnSaveProject" aria-label="保存当前项目">保存项目</button>
+      </div>
+
+      <div class="out" id="validationOut">
+        <div class="out-head"><span>生成前检查</span><span class="pill" id="validationPill">等待输入</span></div>
+        <div class="validation-groups" id="validationList"><ul class="validation-list"><li><i class="v-dot"></i>填写短剧镜头或选择词语后显示检查结果</li></ul></div>
+      </div>
+    </div>
+
+    </div>
+  </aside>
+</main>
+
+<div id="epPreviewPanel" class="reference-panel" hidden aria-hidden="true">
+  <div class="reference-modal ep-preview-modal">
+    <div class="reference-panel-head"><b id="epPreviewTitle">本集预览</b><button id="epPreviewClose" class="btn" type="button">返回工作台</button></div>
+    <div class="ep-preview-body" id="epPreviewBody"></div>
+  </div>
+</div>
+
+<div id="casePanel" class="reference-panel" hidden aria-hidden="true"><div class="reference-modal"><div class="reference-panel-head"><b>H3 案例库 · 272 条</b><button id="caseClose" class="btn" type="button">返回工作台</button></div><div id="caseMount"></div></div></div>
+
+<div id="referencePanel" class="reference-panel" hidden aria-hidden="true"><div class="reference-modal"><div class="reference-panel-head"><b>AI 短剧参考库</b><button id="referenceClose" class="btn" type="button">返回工作台</button></div><div id="referenceMount"></div></div></div>
+
+
+<div id="refPanel" class="reference-panel" hidden aria-hidden="true">
+  <div class="reference-modal">
+    <div class="reference-panel-head">
+      <div><b>📖 视频提示词速查表</b><span>景别 7 级 · 运镜 24 种 · 切镜规则 · 可直接套进短剧镜头</span></div>
+      <button id="refClose" class="btn" type="button">返回工作台</button>
+    </div>
+    <div id="refMount">
+      <div class="ref-modal-inner">
+        <div id="refBody"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="helpPanel" class="reference-panel" hidden aria-hidden="true">
+  <div class="help-modal">
+    <div class="reference-panel-head"><b>使用说明</b><button id="helpClose" class="btn" type="button">返回工作台</button></div>
+    <div class="help-body">
+      <p><b>短剧模式</b>：角色表、场景表、分集和镜头放在同一页，按集生成 H3 脚本，并可一次导出整部剧。</p>
+      <p><b>人物和视频</b>：人物负责选角、服装和场景标签；视频负责把单个画面写成 H3 结构。</p>
+      <p><b>景别与运镜</b>：写法、时长区间和切镜规则可在「速查表」查看，并套用到当前短剧镜头。</p>
+      <p><b>AI 助手</b>：创作台里分步生成整剧、引用当前镜头对话改写；API 支持 Ollama、LM Studio 和 OpenAI 兼容服务。</p>
+      <p><b>创作台</b>：分步生成整剧、引用当前镜头对话改写、跨项目资产复用、模板库都在这里。</p>
+      <hr>
+      <p><b>数据重置</b>：以下操作会清除浏览器里保存的项目、资产、模板、撤销记录与 API 设置，清完后本页会刷新，且不可恢复。</p>
+      <p><button class="btn danger" id="btnWipeData" type="button">清空本地数据</button></p>
+    </div>
+  </div>
+</div>
+
+<div id="studioPanel" class="reference-panel studio-panel" hidden aria-hidden="true">
+  <div class="studio-modal">
+    <div class="studio-head">
+      <div class="studio-title"><b><i class="ic ic-sparkles"></i>创作台</b><span>助手 · 资产 · 模板</span></div>
+      <div class="studio-head-actions">
+        <span class="pill" id="studioCtx">未引用镜头</span>
+        <button id="studioClose" class="btn" type="button">返回工作台</button>
+      </div>
+    </div>
+    <div class="studio-main">
+      <nav class="studio-nav" id="studioNav" aria-label="创作台功能">
+        <button class="studio-nav-btn active" type="button" data-studio-tab="chat"><i class="ic ic-robot"></i><span>AI 助手</span></button>
+        <button class="studio-nav-btn" type="button" data-studio-tab="assets"><i class="ic ic-library"></i><span>资产库</span></button>
+        <button class="studio-nav-btn" type="button" data-studio-tab="templates"><i class="ic ic-clipboard"></i><span>模板库</span></button>
+      </nav>
+      <div class="studio-pages" id="studioPages"></div>
+    </div>
+  </div>
+</div>
+
+<div id="aiSettingsPanel" class="reference-panel" hidden aria-hidden="true">
+  <div class="ai-dialog">
+    <div class="ai-dialog-head">
+      <div class="ai-dialog-title">
+        <b><i class="ic ic-robot"></i> AI API 设置</b>
+        <span>连接云端或本地 AI 服务生成短剧</span>
+      </div>
+      <button id="aiSettingsClose" class="ai-dialog-x" type="button" title="关闭"><i class="ic ic-close"></i></button>
+    </div>
+    <div class="ai-dialog-body">
+      <div class="ai-preset-row" id="aiPresetRow">
+        <span class="ai-preset-label">快速连接</span>
+        <button type="button" class="ai-preset" data-base-url="http://localhost:11434/v1" data-model-placeholder="qwen2.5:14b" data-key-required="0"><i class="ic ic-server"></i>Ollama（本地）</button>
+        <button type="button" class="ai-preset" data-base-url="http://localhost:1234/v1" data-model-placeholder="已加载的模型名" data-key-required="0"><i class="ic ic-sliders"></i>LM Studio（本地）</button>
+        <button type="button" class="ai-preset" data-base-url="https://api.openai.com/v1" data-model-placeholder="gpt-4o-mini" data-key-required="1"><i class="ic ic-cloud"></i>OpenAI</button>
+        <button type="button" class="ai-preset" data-base-url="https://api.deepseek.com/v1" data-model-placeholder="deepseek-chat" data-key-required="1"><i class="ic ic-cloud"></i>DeepSeek</button>
+      </div>
+      <label class="field"><span class="flabel">API 地址</span><input id="aiBaseUrl" type="text" spellcheck="false" placeholder="本地 AI：http://localhost:11434/v1　云端：https://api.openai.com/v1"><span class="field-hint">本地服务需已启动，地址末尾带 /v1</span></label>
+      <label class="field"><span class="flabel">API 密钥<span class="optional">本地 AI 可留空</span></span><input id="aiApiKey" type="password" spellcheck="false" placeholder="sk-..."></label>
+      <div class="field">
+        <label class="flabel" for="aiModel">模型名称</label>
+        <div class="ms combo" id="aiModelBox">
+          <input id="aiModel" class="combo-input" type="text" spellcheck="false" autocomplete="off" aria-label="模型名称" placeholder="填好后点「获取模型」可下拉选择">
+          <button id="btnAIModelCaret" class="combo-caret" type="button" tabindex="-1" aria-label="展开模型列表"></button>
+          <div class="ms-pop combo-pop">
+            <div class="combo-head"><span>模型列表</span><span id="aiModelCount">—</span></div>
+            <input id="aiModelSearch" class="ms-search" type="text" autocomplete="off" placeholder="搜索模型…">
+            <div id="aiModelList" class="ms-list combo-list"></div>
+          </div>
+        </div>
+      </div>
+      <div class="ai-dialog-actions">
+        <button class="btn" id="btnAITest" type="button"><i class="ic ic-plug"></i>测试连接</button>
+        <button class="btn" id="btnAILoadModels" type="button"><i class="ic ic-refresh"></i>获取模型</button>
+        <button class="btn primary" id="btnSaveAISettings" type="button">保存设置</button>
+        <span class="ai-status" id="aiSettingsStatus"></span>
+      </div>
+      <p class="ai-runtime-hint" id="aiRuntimeHint"></p>
+      <p class="muted ai-settings-note">密钥仅保存在本机浏览器，调用时直接发送到你填写的 AI 服务地址。</p>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+<script src="js/studio.js"></script>
+
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
+
