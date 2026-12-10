@@ -62,6 +62,11 @@
         <label class="sr-only" for="aiIdea">AI 想法</label>
         <input id="aiIdea" type="text" spellcheck="false" autocomplete="off" placeholder="一句话描述：都市悬疑短剧，女主追踪失踪姐姐的线索，2 集">
         <button class="btn primary" id="btnAIGenerate" type="button"><i class="ic ic-sparkles"></i>聊聊想法</button>
+        <button class="btn icon" id="btnAIExpand" type="button" title="更多 AI 操作" aria-expanded="false" aria-controls="aiMore"><i class="ic ic-sliders"></i></button>
+      </div>
+      <div class="ai-more" id="aiMore" hidden>
+        <button class="mini" id="btnAIWizard" type="button"><i class="ic ic-clipboard"></i>分步生成</button>
+        <button class="mini" id="btnAIRevise" type="button"><i class="ic ic-refresh"></i>改写本镜</button>
       </div>
     </section>
 
@@ -72,6 +77,9 @@
       </button>
       <button class="seg-btn" type="button" data-mode="portrait" role="tab" aria-selected="false">
         <i class="ic ic-user"></i><span>人物</span><em class="tcount">1514 条</em>
+      </button>
+      <button class="seg-btn" type="button" data-mode="scene" role="tab" aria-selected="false">
+        <i class="ic ic-library"></i><span>场景</span><em class="tcount">场景标签</em>
       </button>
       <button class="seg-btn" type="button" data-mode="video" role="tab" aria-selected="false">
         <i class="ic ic-clapper"></i><span>视频</span><em class="tcount">结构表单</em>

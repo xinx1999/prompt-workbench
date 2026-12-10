@@ -88,6 +88,16 @@ const LIB_BLOCKS_FULL = {};
 LIB_CATS.forEach(c => { LIB_BLOCKS_FULL[c.key] = { title:c.title, desc:c.desc, icon:c.icon }; });
 const LIB_TOTAL = LIB_GROUPS.reduce((a, g) => a + g.opts.length, 0);
 
+/* 场景出图：从标签库筛出与场景画面相关的分组（画质 / 光影 / 摄影 / 构图 / 风格 + 场景类） */
+const SCENE_GROUP_IDS = [
+  'lib_quality','lib_negative','lib_photography','lib_lighting','lib_composition',
+  'lib_medium','lib_genre','lib_effect',
+  'lib_scenario','lib_nature','lib_outdoor','lib_city','lib_architecture',
+  'lib_interior','lib_background','lib_landmark','lib_humanmade'
+];
+const SCENE_GROUPS = LIB_GROUPS.filter(g => SCENE_GROUP_IDS.indexOf(g.id) >= 0);
+const SCENE_BLOCK_ORDER = ['basic','art','scene'];
+
 /* ================= 模式定义 ================= */
 const MODES = {
   portrait: {
@@ -143,10 +153,41 @@ const MODES = {
     quick: [],
     chat: [],
     compose: composeVideo
+  },
+
+  scene: {
+    key: 'scene',
+    name: '场景',
+    sub: '场景标签 · ' + SCENE_GROUPS.length + ' 组',
+    icon: '🏙',
+    badge: 'scene',
+    source: '场景出图：从场景标签库挑环境 / 光影 / 风格，配合场景内容，产出可直接喂 H3-Image 超清生图的纯视觉提示词。',
+    extraTitle: '场景出图结构',
+    extraDesc: '填场景内容，或从下方标签库挑环境与风格；顶部「AI 搭配」可一句话生成。产出纯视觉提示词，不含运镜与声音。',
+    blocks: LIB_BLOCKS_FULL,
+    blockOrder: SCENE_BLOCK_ORDER,
+    tagOrder: SCENE_GROUPS.map(g => g.id),
+    groups: SCENE_GROUPS,
+    extras: [
+      { id: 's_name', type: 'text', label: '场景名称', value: '', placeholder: '例如：雨夜旧城巷口' },
+      { id: 's_setting', type: 'textarea', label: '环境与地点', value: '', placeholder: '例如：湿漉漉的石板路，两侧老楼，远处昏黄路灯', wide: true },
+      { id: 's_lighting', type: 'textarea', label: '光影与时间', value: '', placeholder: '例如：冷蓝环境光，暖黄路灯点缀，深夜', wide: true },
+      { id: 's_props', type: 'textarea', label: '道具与细节', value: '', placeholder: '例如：积水的反射、晾衣绳、生锈铁门', wide: true },
+      { id: 's_composition', type: 'textarea', label: '构图与视角', value: '', placeholder: '例如：广角全景，低机位，环境占主体', wide: true },
+      { id: 's_format', type: 'select', label: '输出格式', value: 'image', options: [['H3-Image 字段', 'image'], ['专业', 'professional'], ['简单', 'simple'], ['详细', 'detailed']] }
+    ],
+    toggles: [],
+    defaults: {},
+    quick: [
+      { name: '雨夜街巷', set: { lib_quality:'masterpiece', lib_lighting:'cinematic_lighting', lib_city:'street' } },
+      { name: '黄昏老屋', set: { lib_quality:'best quality', lib_lighting:'natural light', lib_interior:'living room' } },
+      { name: '旷野日出', set: { lib_quality:'Highly detailed', lib_lighting:'sunrise', lib_nature:'landscape' } }
+    ],
+    compose: composeScene
   }
 };
 
-const MODE_KEYS = ['portrait', 'video'];
+const MODE_KEYS = ['portrait', 'scene', 'video'];
 const LS_KEY = 'pb_v6_state';
 const LS_PROJECTS = 'pb_v6_projects';
 const LS_PROJECT_META = 'pb_v6_project_meta';
@@ -172,6 +213,7 @@ function restoreCurrentProjectId(){
 const projectMeta = { name:'未命名短剧', model:'MiniMax H3', duration:10, ratio:'竖屏', character:'' };
 const app = {
   portrait: { sel: {}, extras: {}, toggles: {} },
+  scene:   { sel: {}, extras: {}, toggles: {} },
   video:    { sel: {}, extras: {}, toggles: {} }
 };
 
@@ -325,6 +367,75 @@ function composeVideo(){
   return { tags: prompt, zh: summary, structured: fmt === 'h3', prompt, summary };
 }
 
+/* 场景出图：纯视觉提示词，供 H3-Image 超清生图；不含运镜 / 声音 / 时长 */
+function sceneParts(){
+  const ex = app.scene.extras;
+  return {
+    name: (ex.s_name || '').trim(),
+    setting: (ex.s_setting || '').trim(),
+    lighting: (ex.s_lighting || '').trim(),
+    props: (ex.s_props || '').trim(),
+    composition: (ex.s_composition || '').trim()
+  };
+}
+
+function sceneFieldCount(){
+  return Object.values(sceneParts()).filter(Boolean).length;
+}
+
+function composeScene(){
+  const ex = app.scene.extras;
+  const fmt = ex.s_format || 'image';
+  const lib = composeLibCommon('scene');
+  const parts = sceneParts();
+  const hasContent = sceneFieldCount() > 0;
+  const hasTags = !!lib.tags;
+  if (!hasContent && !hasTags) return { tags:'', zh:'' };
+
+  /* 拼接：清理每段尾部标点，过滤空段，非空才加句号，避免出现多余标点 */
+  const join = arr => {
+    const segs = arr.map(x => String(x || '').replace(/[。；;,，\s]+$/, '')).filter(Boolean);
+    return segs.length ? segs.join('，') + '。' : '';
+  };
+  const visual = join([
+    parts.name ? '场景：' + parts.name : '',
+    parts.setting ? '环境：' + parts.setting : '',
+    parts.props ? '细节：' + parts.props : '',
+    parts.composition ? '构图：' + parts.composition : ''
+  ]);
+  const lighting = parts.lighting ? '光影：' + parts.lighting : '';
+
+  /* 英文提示词：标签库风格词在前，结构化场景内容在后，纯视觉、无声音字段 */
+  let prompt;
+  if (fmt === 'image'){
+    prompt = 'integrated_multimodal_description: ' + join([lib.tags || '', visual, lighting]).replace(/。$/, '');
+  } else if (fmt === 'simple') {
+    prompt = join([lib.tags || '', parts.name, parts.setting, parts.lighting, parts.composition]);
+  } else {
+    prompt = join([lib.tags || '', visual, lighting]);
+    prompt += fmt === 'detailed'
+      ? '专业电影质感，高细节，高分辨率，画面写实。'
+      : '高细节，高分辨率，画面写实。';
+  }
+
+  /* 中文摘要：标签分组 + 场景结构字段 */
+  const zhParts = [];
+  if (lib.zh) zhParts.push(lib.zh.replace(/。$/, ''));
+  if (hasContent){
+    zhParts.push(join([
+      parts.name ? '场景：' + parts.name : '',
+      parts.setting ? '环境：' + parts.setting : '',
+      parts.lighting ? '光影：' + parts.lighting : '',
+      parts.props ? '细节：' + parts.props : '',
+      parts.composition ? '构图：' + parts.composition : ''
+    ]).replace(/。$/, ''));
+  }
+  const summary = zhParts.filter(Boolean).join('。') + '。';
+  const formatName = ({ image:'H3-Image 字段', professional:'专业', simple:'简单', detailed:'详细' })[fmt] || 'H3-Image 字段';
+
+  return { tags: prompt, zh: summary, structured: fmt === 'image', prompt, summary, format: formatName };
+}
+
 /* ================= 渲染 ================= */
 /* 数据里的 emoji 只用于取图标名，避免字体和 emoji 渲染差异 */
 const ICON_BY_EMOJI = {
@@ -367,6 +478,9 @@ function railSections(){
   }
   if (mode === 'video'){
     return [{ id:'extras-card', label:'视频结构', icon:'clapper', count:videoFieldCount() + '/7' }];
+  }
+  if (mode === 'scene'){
+    return [{ id:'extras-card', label:'场景结构', icon:'library', count:sceneFieldCount() + '/5' }];
   }
   return MODES[mode].blockOrder.map(bk => {
     const groups = MODES[mode].groups.filter(g => g.block === bk);
@@ -454,6 +568,26 @@ function writeVideoToShot(){
   saveCurrentProject();
   renderDrama(); update();
   toast('已写回当前镜头');
+}
+
+function scenePickOptions(){
+  const scenes = app.drama.scenes || [];
+  return '<option value="">— 选择场景 —</option>' + scenes.map(s =>
+    '<option value="' + esc(s.id) + '">' + esc(s.name || '未命名场景') + '</option>').join('');
+}
+
+function importSceneToContent(){
+  const sel = $('#scenePick');
+  if (!sel || !sel.value){ toast('先选一个短剧场景'); return; }
+  const scene = dramaScene(sel.value);
+  if (!scene){ toast('没找到该场景'); return; }
+  const ex = app.scene.extras;
+  ex.s_name = scene.name;
+  ex.s_setting = scene.setting;
+  ex.s_lighting = scene.lighting;
+  ex.s_props = scene.props;
+  renderExtras(); update();
+  toast('已导入场景：' + scene.name);
 }
 
 async function sendVideoChat(){
@@ -580,6 +714,20 @@ function renderExtras(){
     tools.querySelector('#vtText').addEventListener('keydown', e => {
       if (e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); sendVideoChat(); }
     });
+  }
+
+  if (mode === 'scene'){
+    const tools = document.createElement('section');
+    tools.className = 'card video-tools';
+    tools.innerHTML =
+      '<div class="vt-head"><b>从短剧场景导入</b><span class="vt-hint">' +
+      (app.drama.scenes.length ? '选一个场景，自动填入场景结构' : '先在短剧里建一个场景') + '</span></div>' +
+      '<div class="vt-bridge">' +
+        '<select id="scenePick">' + scenePickOptions() + '</select>' +
+        '<button class="mini" type="button" id="sceneImportBtn">导入场景</button>' +
+      '</div>';
+    host.appendChild(tools);
+    tools.querySelector('#sceneImportBtn').addEventListener('click', importSceneToContent);
   }
 }
 
@@ -902,21 +1050,25 @@ function update(){
   const c = countOf(mode);
   const isVideo = mode === 'video';
   const isDrama = mode === 'drama';
+  const isScene = mode === 'scene';
   const fmtName = ({ h3:'H3 字段', professional:'专业', simple:'简单', detailed:'详细' })[app.video.extras.format] || '专业';
+  const sceneFmt = ({ image:'H3-Image 字段', professional:'专业', simple:'简单', detailed:'详细' })[app.scene.extras.s_format] || 'H3-Image 字段';
 
 
   $('#countPill').textContent = isDrama
     ? (app.drama.episodes.length + ' 集 · ' + r.n + ' 镜')
     : isVideo
       ? (videoFieldCount() + '/7 字段')
+      : isScene
+        ? (sceneFieldCount() + '/5 字段 · ' + c.sel + ' 组')
       : ('已选 ' + c.sel + ' · 不限制');
   $('#modePill').textContent = M.name;
   const liveTitle = $('#liveTitle');
   if (liveTitle) liveTitle.textContent = M.name + '实时提示词';
   const tabEp = document.querySelector('[data-out-tab="episode"]');
   const tabShot = document.querySelector('[data-out-tab="shot"]');
-  if (tabEp) tabEp.textContent = isDrama ? '本集脚本' : isVideo ? '视频提示词' : '英文标签';
-  if (tabShot) tabShot.textContent = isDrama ? '当前镜头' : isVideo ? '结构摘要' : '中文描述';
+  if (tabEp) tabEp.textContent = isDrama ? '本集脚本' : isVideo ? '视频提示词' : isScene ? '场景提示词' : '英文标签';
+  if (tabShot) tabShot.textContent = isDrama ? '当前镜头' : isVideo ? '结构摘要' : isScene ? '结构摘要' : '中文描述';
   const tabH3 = document.querySelector('[data-out-tab="h3"]');
   if (tabH3) tabH3.hidden = !isDrama;
   const exportBtn = $('#btnExportTxt');
@@ -931,13 +1083,15 @@ function update(){
   tagsEl.classList.toggle('mono', !isVideo && !isDrama);
   if (!tagsEl.dataset.edited || isVideo || isDrama) {
     tagsEl.value = r.tags || '';
-    tagsEl.placeholder = isDrama ? '先在下方填写角色、场景和镜头' : isVideo ? '填写左侧视频结构后，这里生成完整提示词' : '还没有选择任何选项（可手动输入）';
+    tagsEl.placeholder = isDrama ? '先在下方填写角色、场景和镜头' : isVideo ? '填写左侧视频结构后，这里生成完整提示词' : isScene ? '填写场景结构或挑选标签后，这里生成出图提示词' : '还没有选择任何选项（可手动输入）';
   }
   const words = r.tags ? r.tags.split(/[\s,]+/).filter(Boolean).length : 0;
   $('#tagMeta').textContent = isDrama
     ? (r.episode ? '第' + (app.drama.activeEpisode + 1) + '集 · ' + r.n + ' 镜 · ' + r.total.toFixed(1) + ' 秒' : '0 镜')
     : isVideo
       ? (videoFieldCount() ? videoFieldCount() + '/7 字段 · ' + fmtName  : '0/7 字段 · 填写左侧结构后生成')
+      : isScene
+        ? (sceneFieldCount() ? sceneFieldCount() + '/5 字段 · ' + sceneFmt : '0/5 字段 · 填写场景结构后生成')
       : (r.tags ? words + ' 词 · 约 ' + Math.round(words * 1.35) + ' tokens · ' + r.tags.length + ' 字符' : '0 词');
 
   const zhEl = $('#zh');
@@ -945,7 +1099,7 @@ function update(){
   zhEl.classList.toggle('tall', isDrama);
   if (!zhEl.dataset.edited || isVideo || isDrama) {
     zhEl.value = r.zh || '';
-    zhEl.placeholder = isDrama ? '选择或填写一个镜头后，这里显示可直接生成的 H3 提示词' : isVideo ? '结构摘要会在这里显示' : '选择几个选项试试（可手动输入）';
+    zhEl.placeholder = isDrama ? '选择或填写一个镜头后，这里显示可直接生成的 H3 提示词' : isVideo ? '结构摘要会在这里显示' : isScene ? '场景结构摘要会在这里显示' : '选择几个选项试试（可手动输入）';
   }
   document.querySelectorAll('[data-count]').forEach(el => {
     const bk = el.dataset.count;
@@ -987,7 +1141,9 @@ function switchMode(m, silent){
       ? '一句话描述你的短剧，先聊聊再生成'
       : isVideo
         ? '描述一个画面，例如：雨夜巷口，女人撑伞回头'
-        : '描述一个人物，例如：冷酷女杀手，黑色短发';
+        : mode === 'scene'
+          ? '描述一个场景，例如：雨夜旧城巷口，湿漉漉的石板路'
+          : '描述一个人物，例如：冷酷女杀手，黑色短发';
   }
   $('#zh').classList.toggle('tall', isDrama);
   if (isDrama) renderDrama();
@@ -1151,6 +1307,11 @@ function validationIssues(){
     const femaleWord = /女人|女性|女子|她/.test(subject);
     if (maleWord && femaleWord) issues.push({ level:'warn', text:'主体里同时出现男性和女性描述，主体可能不明确。', target:'extras-card' });
   }
+  if (mode === 'scene'){
+    const s = app.scene.extras;
+    if (!String(s.s_setting || '').trim() && !r.tags) issues.push({ level:'warn', text:'场景环境与标签都为空，出图内容不可控。', target:'extras-card' });
+    if (!String(s.s_lighting || '').trim()) issues.push({ level:'warn', text:'光影为空，场景时间和氛围不明确。', target:'extras-card' });
+  }
   const words = text.trim().split(/[\s,，。]+/).filter(Boolean).length;
   if (words < 6) issues.push({ level:'warn', text:'内容偏短，模型和结果容易受随机性影响。' });
   if (!issues.length) issues.push({ level:'ok', text:'内容已就绪，可复制或导出。' });
@@ -1233,6 +1394,7 @@ function loadProject(record){
   if (!record || !record.state) return;
   setCurrentProjectId(record.id);
   resetModeState('portrait');
+  resetModeState('scene');
   resetModeState('video');
   app.drama = dramaDefaultState();
   applyProjectMeta(record.meta || {});
@@ -1325,6 +1487,8 @@ function downloadTxt(){
     '\n';
   const content = mode === 'video'
     ? head + '【视频提示词】\n' + (r.tags || '') + '\n\n【结构摘要】\n' + (r.zh || '') + '\n'
+    : mode === 'scene'
+      ? head + '【场景出图提示词】\n' + (r.tags || '') + '\n\n【结构摘要】\n' + (r.zh || '') + '\n'
     : head +
       '【英文标签】\n' + (r.tags || '') + '\n\n' +
       '【中文描述】\n' + (r.zh || '') + '\n';
@@ -3013,6 +3177,7 @@ function uniqueProjectName(name){
 
 function createProject(rawName){
   resetModeState('portrait');
+  resetModeState('scene');
   resetModeState('video');
   app.drama = dramaDefaultState();
   setCurrentProjectId('');
@@ -3179,7 +3344,12 @@ function aiSettingsStatus(msg, kind){
 
 const AI_CHAT_TIMEOUT_MS = 180000;
 
-async function aiChat(messages, signal, onChunk){
+/* 流式回调经模块级变量传入，保持 aiChat(messages, signal) 的「超时 + 取消信号」签名 */
+let aiChatStreamHandler = null;
+
+async function aiChat(messages, signal){
+  const onChunk = aiChatStreamHandler;
+  aiChatStreamHandler = null;
   const streaming = typeof onChunk === 'function';
   const cfg = getAIConfig();
   if (!cfg.baseUrl || !cfg.model){
@@ -3187,19 +3357,12 @@ async function aiChat(messages, signal, onChunk){
   }
   const headers = { 'Content-Type': 'application/json' };
   if (cfg.apiKey) headers['Authorization'] = 'Bearer ' + cfg.apiKey;
-  /* 用户取消的 signal 和超时 signal 要同时生效，否则传了 signal 就再也没有超时 */
-  let reqSignal = aiAbort(AI_CHAT_TIMEOUT_MS);
-  if (signal && reqSignal && typeof AbortSignal.any === 'function'){
-    reqSignal = AbortSignal.any([signal, reqSignal]);
-  } else if (signal){
-    reqSignal = signal;
-  }
   let resp;
   try {
     resp = await aiFetch(cfg.baseUrl, 'chat/completions', {
       method: 'POST',
       headers,
-      signal: reqSignal,
+      signal: signal || aiAbort(AI_CHAT_TIMEOUT_MS),
       body: JSON.stringify({
         model: cfg.model,
         messages,
@@ -3347,6 +3510,34 @@ async function aiGeneratePortrait(){
   }
 }
 
+async function aiGenerateScene(){
+  const idea = ($('#aiIdea').value || '').trim();
+  if (!idea){ toast('先描述想要的场景画面'); return; }
+  const btn = $('#btnAIGenerate');
+  btn.disabled = true;
+  try {
+    const catalog = sceneCatalog();
+    const system = '你是场景画面搭配助手。用户给一段场景描述，你要从下面词库中为相关分组各挑 1 个最匹配的 value。只能使用词库里给出的 value，不能自创；不确定的分组就省略。输出 JSON：{"分组id":"value", ...}。只输出 JSON，不要其他文字。\n词库：' + JSON.stringify(catalog);
+    const raw = await aiChat([
+      { role: 'system', content: system },
+      { role: 'user', content: '场景描述：' + idea + '。请从词库挑选标签，输出 JSON。' }
+    ]);
+    const picks = extractAIJson(raw);
+    const map = {};
+    Object.keys(picks || {}).forEach(id => {
+      if (catalog[id]) map[id] = picks[id];
+    });
+    if (!Object.keys(map).length) throw new Error('AI 没有选出可用标签');
+    setSelection('scene', map);
+    switchMode('scene', true);
+    toast('已搭配 ' + Object.keys(map).length + ' 组场景标签');
+  } catch (e){
+    toast('AI 生成失败：' + (e && e.message ? e.message : '未知错误'));
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 async function aiGenerateVideo(){
   const idea = ($('#aiIdea').value || '').trim();
   if (!idea){ toast('先描述想要的画面'); return; }
@@ -3398,6 +3589,7 @@ async function aiGenerateVideo(){
 
 function runTopAI(){
   if (mode === 'portrait'){ aiGeneratePortrait(); return; }
+  if (mode === 'scene'){ aiGenerateScene(); return; }
   if (mode === 'video'){ aiGenerateVideo(); return; }
   openChatFromTop();
 }
@@ -3412,6 +3604,19 @@ function openChatFromTop(){
   input.value = idea;
   input.focus();
   if (typeof stSendChat === 'function') stSendChat();
+}
+
+/* 从顶栏打开创作台并切到指定模式（wizard = 分步生成，revise = 改写本镜） */
+function openStudioMode(modeName){
+  if (typeof stOpen === 'function') stOpen('chat');
+  if (typeof stSetMode === 'function') stSetMode(modeName);
+  const input = document.getElementById('stChatText');
+  if (!input){ toast('创作台还没准备好'); return; }
+  if (modeName === 'wizard'){
+    const idea = ($('#aiIdea').value || '').trim();
+    if (idea) input.value = idea;
+  }
+  input.focus();
 }
 
 
@@ -3430,6 +3635,26 @@ function portraitCatalog(limit){
   const groups = MODES.portrait.groups;
   const catalog = {};
   AI_PORTRAIT_GROUPS.forEach(id => {
+    const g = groups.find(x => x.id === id);
+    if (!g) return;
+    const values = g.opts.slice(0, cap).map(o => Array.isArray(o) ? o[1] : o).filter(Boolean);
+    if (values.length) catalog[id] = { label: g.label, values };
+  });
+  return catalog;
+}
+
+/* 场景出图 AI 词库：聚焦环境 / 光影 / 风格，不含人物类 */
+const AI_SCENE_GROUPS = [
+  'lib_quality','lib_photography','lib_lighting','lib_composition',
+  'lib_medium','lib_genre','lib_effect',
+  'lib_scenario','lib_city','lib_nature','lib_outdoor','lib_interior','lib_background'
+];
+
+function sceneCatalog(limit){
+  const cap = limit || 18;
+  const groups = MODES.scene.groups;
+  const catalog = {};
+  AI_SCENE_GROUPS.forEach(id => {
     const g = groups.find(x => x.id === id);
     if (!g) return;
     const values = g.opts.slice(0, cap).map(o => Array.isArray(o) ? o[1] : o).filter(Boolean);
@@ -3715,6 +3940,15 @@ function boot(){
     if (btn) applyAIPreset(btn);
   });
   $('#btnAIGenerate').addEventListener('click', runTopAI);
+  $('#btnAIExpand').addEventListener('click', () => {
+    const more = $('#aiMore');
+    const expand = $('#btnAIExpand');
+    const show = more.hasAttribute('hidden');
+    if (show) more.removeAttribute('hidden'); else more.setAttribute('hidden', '');
+    expand.setAttribute('aria-expanded', show ? 'true' : 'false');
+  });
+  $('#btnAIWizard').addEventListener('click', () => openStudioMode('wizard'));
+  $('#btnAIRevise').addEventListener('click', () => openStudioMode('revise'));
   $('#btnExportTxt').addEventListener('click', downloadTxt);
   $('#btnCopyDrama').addEventListener('click', () => copyText(dramaExportText()));
   $('#btnSaveProject').addEventListener('click', saveCurrentProject);

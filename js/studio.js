@@ -451,14 +451,15 @@ async function stSendChat(){
   stSetBusy(true);
   const pending = stPushChat('pending', 'AI 正在思考…');
   try {
+    aiChatStreamHandler = (chunk, full) => {
+      stPatchMsgBody(pending.id, full);
+    };
     const reply = await aiChat([
       { role: 'system', content: ST_CHAT_SYSTEM },
       { role: 'system', content: '当前上下文：\n' + stContextBlock() },
       ...history,
       { role: 'user', content: text }
-    ], stController ? stController.signal : undefined, (chunk, full) => {
-      stPatchMsgBody(pending.id, full);
-    });
+    ], stController ? stController.signal : undefined);
     let replyText = String(reply || '').trim();
     let applied = false;
     /* 只有回复里确实出现 shot / reply 结构时才尝试解析，纯文本对话不该报解析错 */
@@ -584,10 +585,11 @@ async function stGenEpisode(extra){
       '结尾钩子：' + (ep.hook || '未填写'),
       '时长：' + plan.total + ' 秒（每镜 4-10 秒，约需 ' + plan.minN + '-' + plan.maxN + ' 个镜头，建议 ' + plan.suggest + ' 个，所有镜头 dur 之和要接近 ' + plan.total + ' 秒）'
     ].join('\n');
+    aiChatStreamHandler = (chunk, full) => stPatchMsgBody(pending.id, full);
     const raw = await aiChat([
       { role: 'system', content: ST_EPISODE_SYSTEM },
       { role: 'user', content: brief + (extra ? '\n额外要求：' + extra : '') + '\n请生成本集镜头 JSON。' }
-    ], stController ? stController.signal : undefined, (chunk, full) => stPatchMsgBody(pending.id, full));
+    ], stController ? stController.signal : undefined);
     const parsed = extractAIJson(raw);
     const shots = Array.isArray(parsed && parsed.shots) ? parsed.shots : [];
     if (!shots.length) throw new Error('AI 没有返回镜头');
